@@ -116,6 +116,80 @@ out=$("$repo/scripts/broken-links.sh" "$W" | sort)
 [ "$(echo "$out" | wc -l | tr -d ' ')" = 3 ] && echo "$out" | grep -q "^03.wiki/x/p.md	/03.wiki/none1.md$" && echo "$out" | grep -q "^03.wiki/x/q.md	/03.wiki/none1.md$" && ok "broken-links: 複数メモで同じリンク先(同じ組は1行)" || { ng "broken-links 複数"; echo "$out"; }
 rm -rf "$W/03.wiki/x"
 
+# タグ(docs/tagging.md): 辞書の検索、集計、検査
+TG=$(mktemp -d); TW=$TG/wiki; mkdir -p "$TW/01.rule" "$TW/03.wiki/a"
+cat > "$TW/01.rule/tags.jsonl" <<'JL'
+{"name":"ml","definition":"機械学習に関するメモ","aliases":["machine-learning"],"created":"2026-12-18","reason":"最上位"}
+{"name":"ml/transformer","definition":"Transformer 系モデル","aliases":["transformers","tf"],"created":"2026-12-18","reason":"ml では広すぎる"}
+{"name":"api","definition":"API の仕様","aliases":[],"created":"2026-12-10","reason":"x"}
+{"name":"unused","definition":"使われない","aliases":[],"created":"2026-12-01","reason":"y"}
+JL
+printf -- '---\ntype: 事実\ntitle: a\ntags: [ml/transformer, API, newtag, api]\n---\nx\n' > "$TW/03.wiki/a/1.md"
+printf -- '---\ntype: 事実\ntitle: b\ntags:\n  - ml/transformer\n  - ml\n---\nx\n' > "$TW/03.wiki/a/2.md"
+printf -- '---\ntype: 事実\ntitle: c\n---\ntags: [zzz]\n' > "$TW/03.wiki/a/3.md"
+[ "$("$repo/scripts/tag-lookup.sh" "$TW" --count)" = 4 ] && ok "tag-lookup: 件数" || ng "tag-lookup 件数"
+[ "$("$repo/scripts/tag-lookup.sh" "$TW" | wc -l | tr -d ' ')" = 4 ] && ok "tag-lookup: 全件" || ng "tag-lookup 全件"
+out=$("$repo/scripts/tag-lookup.sh" "$TW" TRANSFORMER); [ "$(echo "$out" | wc -l | tr -d ' ')" = 1 ] && echo "$out" | grep -q '^ml/transformer	transformers,tf	Transformer' && ok "tag-lookup: 語で絞る(大文字小文字を区別しない)" || { ng "tag-lookup 絞り込み"; echo "$out"; }
+out=$("$repo/scripts/tag-lookup.sh" "$TW" machine-learning); echo "$out" | grep -q '^ml	' && ok "tag-lookup: 別名で引ける" || ng "tag-lookup 別名"
+[ -z "$("$repo/scripts/tag-lookup.sh" "$TW" 存在しない語)" ] && ok "tag-lookup: 該当なしは空" || ng "tag-lookup 該当なし"
+"$repo/scripts/tag-lookup.sh" "$TG" --count >/dev/null 2>&1; [ $? = 3 ] && ok "tag-lookup: 辞書が無ければ 3 で止まる" || ng "tag-lookup 辞書なし"
+out=$("$repo/scripts/tag-counts.sh" "$TW")
+echo "$out" | grep -q '^api	1	1	あり$' && echo "$out" | grep -q '^ml	1	3	あり$' && echo "$out" | grep -q '^ml/transformer	2	2	あり$' && echo "$out" | grep -q '^newtag	1	1	なし$' && echo "$out" | grep -q '^unused	0	0	あり$' && ! echo "$out" | grep -q zzz \
+  && ok "tag-counts: 直接・子を含む回数、辞書なし、0回、大文字小文字、重複、本文の tags は数えない" || { ng "tag-counts"; echo "$out"; }
+"$repo/scripts/tag-check.sh" "$TW" >/dev/null 2>&1 && ok "tag-check: 正常な辞書は 0" || ng "tag-check 正常"
+printf '%s\n' '{"name":"ML","definition":"d","aliases":["tf","unused"],"created":"2026-12-18","reason":"r"}' '{"name":"api","definition":"d","aliases":[],"created":"2026-12-18","reason":"r"}' 'garbage' >> "$TW/01.rule/tags.jsonl"
+out=$("$repo/scripts/tag-check.sh" "$TW"); r=$?
+[ $r = 1 ] && echo "$out" | grep -q '^重複	api' && echo "$out" | grep -q '^大文字	ML' && echo "$out" | grep -q '^不正な行	7行目' && echo "$out" | grep -q '^別名の衝突	tf' && echo "$out" | grep -q '^別名の衝突	unused' \
+  && ok "tag-check: 重複、大文字、不正な行、別名の衝突を検出して 1 で終わる" || { ng "tag-check 異常"; echo "$out"; }
+rm -rf "$TG"
+
+# タグ辞書の同時追記: .gitattributes の merge=union で、衝突せずに両方の行が残る
+MG=$(mktemp -d)
+( cd "$MG" && git init -q . && git config user.email t@example.com && git config user.name t
+  mkdir -p wiki/01.rule; printf '01.rule/tags.jsonl merge=union\n' > wiki/.gitattributes
+  printf '{"name":"a","definition":"d","aliases":[],"created":"2026-12-18","reason":"r"}\n' > wiki/01.rule/tags.jsonl
+  git add -A && git commit -qm base && git branch -M main
+  git checkout -qb p1 && printf '{"name":"b","definition":"d","aliases":[],"created":"2026-12-18","reason":"r"}\n' >> wiki/01.rule/tags.jsonl && git commit -qam p1
+  git checkout -q main && git checkout -qb p2 && printf '{"name":"c","definition":"d","aliases":[],"created":"2026-12-18","reason":"r"}\n' >> wiki/01.rule/tags.jsonl && git commit -qam p2
+  git merge -q p1 -m merge >/dev/null 2>&1 ); 
+[ "$(grep -c '^{' "$MG/wiki/01.rule/tags.jsonl")" = 3 ] && ! grep -q '<<<<' "$MG/wiki/01.rule/tags.jsonl" && ok "merge=union: 2人の同時追記が、衝突せずに両方残る" || { ng "merge=union"; cat "$MG/wiki/01.rule/tags.jsonl"; }
+rm -rf "$MG"
+
+# タグの書き換え(okf-stamp 経由): 統合、削除、dry-run。他の frontmatter と本文は変わらない
+RW=$(mktemp -d); mkdir -p "$RW/wiki/03.wiki/a" "$RW/wiki/01.rule"
+printf -- '---\ntype: 決定\ntitle: 一\nx-mimir-state: 未確認\ntags: [ML, api, Web-API]\n---\n本文1\n' > "$RW/wiki/03.wiki/a/1.md"
+printf -- '---\ntype: 決定\ntitle: 二\ntags:\n  - ml\n  - ml/cnn\n---\n本文2\n' > "$RW/wiki/03.wiki/a/2.md"
+printf -- '---\ntype: 決定\ntitle: 三\ntags: [api]\n---\n本文3\n' > "$RW/wiki/03.wiki/a/3.md"
+rwc() { ( cd "$RW" && CLAUDE_PROJECT_DIR=$RW "$repo/scripts/tag-rewrite.sh" wiki "$@" ); }
+out=$(rwc ml machine-learning --dry-run); [ "$out" = "変更するメモ: 2 件" ] && ! grep -q machine-learning "$RW/wiki/03.wiki/a/1.md" && ok "tag-rewrite: --dry-run は件数だけで、書かない" || { ng "tag-rewrite dry-run"; echo "$out"; }
+rwc ml machine-learning >/dev/null; r=$?
+grep -q 'machine-learning' "$RW/wiki/03.wiki/a/1.md" && grep -q 'ml/cnn' "$RW/wiki/03.wiki/a/2.md" && grep -q 'machine-learning' "$RW/wiki/03.wiki/a/2.md" && [ $r = 0 ] \
+  && ok "tag-rewrite: 統合(大文字小文字を区別せず、子タグは変えない)" || ng "tag-rewrite 統合"
+grep -q 'x-mimir-state: 未確認' "$RW/wiki/03.wiki/a/1.md" && grep -q '^本文1$' "$RW/wiki/03.wiki/a/1.md" && grep -q 'api' "$RW/wiki/03.wiki/a/1.md" && grep -qi 'web-api' "$RW/wiki/03.wiki/a/1.md" \
+  && ok "tag-rewrite: 他のキー、他のタグ、本文は残る" || ng "tag-rewrite 残るもの"
+rwc api web-api >/dev/null; [ "$(grep -ci 'web-api' "$RW/wiki/03.wiki/a/1.md")" = 1 ] && ok "tag-rewrite: 新タグが既にあるときは重複しない" || ng "tag-rewrite 重複"
+rwc machine-learning --remove >/dev/null; ! grep -q 'machine-learning' "$RW/wiki/03.wiki/a/1.md" "$RW/wiki/03.wiki/a/2.md" && grep -q 'ml/cnn' "$RW/wiki/03.wiki/a/2.md" && ok "tag-rewrite: --remove" || ng "tag-rewrite remove"
+[ "$(rwc 存在しない 新 | tail -1)" = "変更するメモ: 0 件" ] && ok "tag-rewrite: 対象が無ければ 0 件" || ng "tag-rewrite 0件"
+n=$(cd "$RW" && CLAUDE_PROJECT_DIR=$RW "$repo/scripts/tag-notes.sh" wiki | wc -l | tr -d ' '); [ "$n" = 3 ] && ok "tag-notes: メモごとのタグ(インラインとブロックの両方)" || ng "tag-notes($n)"
+rm -rf "$RW"
+
+# 棚卸しの hook(SessionStart): 間隔、「あとで」、設定が無いとき
+HK=$(mktemp -d); mkdir -p "$HK/wiki/01.rule"; printf '{"root":"wiki"}' > "$HK/.mimir.json"
+hk() { CLAUDE_PROJECT_DIR=$HK MIMIR_TIMEZONE=JST MIMIR_NOW=$1 "$repo/hooks/tags-inventory.sh"; }
+[ -z "$(hk 2026-12-30T10:00)" ] && ok "tags hook: 辞書が無ければ何もしない" || ng "tags hook 辞書なし"
+: > "$HK/wiki/01.rule/tags.jsonl"
+[ -z "$(hk 2026-12-30T10:00)" ] && ok "tags hook: 状態ファイルが無ければ何もしない" || ng "tags hook 状態なし"
+printf '最終実施日: 2026-12-18\n次に尋ねる日時:\n' > "$HK/wiki/01.rule/tags-state.md"
+[ -z "$(hk 2026-12-24T23:59)" ] && ok "tags hook: 間隔(既定7日)の前日までは尋ねない" || ng "tags hook 間隔前"
+hk 2026-12-25T00:00 | grep -q '棚卸しの時期' && ok "tags hook: 間隔の当日に尋ねる" || ng "tags hook 間隔当日"
+hk 2026-12-25T10:30 | grep -q '2026-12-26T10:30' && hk 2026-12-25T10:30 | grep -q '「最終実施日:」の値を 2026-12-25 に' && ok "tags hook: 「あとで」は24時間後、「今回は不要」は今日" || ng "tags hook 値"
+printf '最終実施日: 2026-12-18\n次に尋ねる日時: 2026-12-26T10:30\n' > "$HK/wiki/01.rule/tags-state.md"
+[ -z "$(hk 2026-12-26T10:29)" ] && hk 2026-12-26T10:30 | grep -q '棚卸しの時期' && ok "tags hook: 「あとで」の24時間は尋ねず、過ぎたら尋ねる" || ng "tags hook あとで"
+printf '棚卸しの間隔(日): 3\n' > "$HK/wiki/01.rule/tags.md"; printf '最終実施日: 2026-12-18\n次に尋ねる日時:\n' > "$HK/wiki/01.rule/tags-state.md"
+hk 2026-12-21T00:00 | grep -q '3 日' && ok "tags hook: ルールの間隔を読む" || ng "tags hook ルール"
+rm -f "$HK/.mimir.json"; [ -z "$(hk 2026-12-30T10:00)" ] && ok "tags hook: 設定が無ければ何もしない" || ng "tags hook 設定なし"
+rm -rf "$HK"
+
 # フック
 printf '{"root":"wiki"}' > "$T/.mimir.json"
 hook() { CLAUDE_PROJECT_DIR=$T "$repo/hooks/guard-raw.sh" >/dev/null 2>&1; echo $?; }
