@@ -1,0 +1,13 @@
+{
+  "name": "mimir",
+  "owner": {
+    "name": "mimir"
+  },
+  "plugins": [
+    {
+      "name": "mimir",
+      "source": "./",
+      "description": "LLM Wiki。資料を1メモ1主張に切り出してリンクでつなぎ、矛盾と空白を人間に返す。"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# 各人のマシンに作る派生物
+.okf-lens-index/
+.state/
+
+# Cairn(会話の記録)。会話の内容が入るため、git に入れない
+.cairn/
+
+# OKF ツールのバイナリ。GitHub Releases から、チェックサムを確認して取得する(scripts/fetch-tools.sh)
+bin/
+
+# 開発の進行状況(software-factory の状態ファイル)。リポジトリには入れない
+.software-factory/
