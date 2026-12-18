@@ -1,7 +1,8 @@
 {
   "name": "mimir",
   "owner": {
-    "name": "mimir"
+    "name": "t-kitabayashi-churadata",
+    "url": "https://github.com/t-kitabayashi-churadata"
   },
   "plugins": [
     {
@@ -9,5 +10,6 @@
       "source": "./",
       "description": "LLM Wiki。資料を1メモ1主張に切り出してリンクでつなぎ、矛盾と空白を人間に返す。"
     }
-  ]
+  ],
+  "description": "mimir: 資料を1メモ1主張に切り出してリンクでつなぐ LLM Wiki のプラグイン"
 }

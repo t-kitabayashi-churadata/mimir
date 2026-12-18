@@ -1,5 +1,11 @@
 {
   "name": "mimir",
   "version": "0.1.0",
-  "description": "LLM Wiki。資料を1メモ1主張に切り出してリンクでつなぎ、矛盾と空白を人間に返す。OKF(Open Knowledge Format)で検索する。"
+  "description": "LLM Wiki。資料を1メモ1主張に切り出してリンクでつなぎ、矛盾と空白を人間に返す。OKF(Open Knowledge Format)で検索する。",
+  "author": {
+    "name": "t-kitabayashi-churadata",
+    "url": "https://github.com/t-kitabayashi-churadata"
+  },
+  "repository": "https://github.com/t-kitabayashi-churadata/mimir",
+  "license": "MIT"
 }
