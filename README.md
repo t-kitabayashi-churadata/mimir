@@ -2,6 +2,21 @@
 
 資料を1メモ1主張に切り出し、リンクでつなぎ、矛盾と空白を人間に返す LLM Wiki です。Claude Code のプラグインとして使います。設計は `docs/design.md`、コンセプトは `docs/concept.md` にあります。
 
+## インストール
+
+Claude Code で、次の2つを順に実行します。
+
+| 手順 | コマンド | 内容 |
+|---|---|---|
+| 1 | `/plugin marketplace add t-kitabayashi-churadata/mimir` | GitHub のこのリポジトリを、マーケットプレイスとして登録する |
+| 2 | `/plugin install mimir@mimir` | プラグイン `mimir` を入れる(`プラグイン名@マーケットプレイス名`) |
+
+入れたあと、wiki を置くプロジェクトのフォルダで `/wiki-init` を実行します。wiki のフォルダを作り、OKF ツール(`okf-lens`、`okf-stamp`)を `t-kitabayashi-churadata/okf-lens` の GitHub Releases から取得します。取得にはインターネット接続が要ります。
+
+- 更新: `/plugin marketplace update mimir` を実行したあと、`/plugin install mimir@mimir` をもう一度実行します。
+- 削除: `/plugin uninstall mimir@mimir` と `/plugin marketplace remove mimir` を実行します。
+- ライセンス: MIT(`LICENSE`)。
+
 ## コマンド
 
 | コマンド | 内容 |
