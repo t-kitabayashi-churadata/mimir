@@ -1,12 +1,12 @@
 #!/bin/sh
-# 検索用の索引(<親フォルダ>/.okf-lens-index/index.db)を、現在の wiki に合わせる。
+# 検索用の索引(<プロジェクト直下>/.okf-lens-index/index.db)を、現在の wiki に合わせる。
 # 使い方:
 #   index-update.sh             前回の反映以降に変わったメモだけを、索引に反映する(通常はこれ)
 #   index-update.sh --rebuild   全メモを読み、索引を作り直す(初回、または、ずれたとき)
 #   index-update.sh --check     索引の状態を表示する(反映が必要か)
 #
 # 仕組み(docs/performance_tuning.md 案3):
-#   - 索引に反映した時点のコミットを、<親フォルダ>/.okf-lens-index/last-head に記録する。
+#   - 索引に反映した時点のコミットを、<プロジェクト直下>/.okf-lens-index/last-head に記録する。
 #   - 反映した時点で、コミットされていなかった変更のパスを、last-dirty に記録する。
 #     その変更を元に戻したとき(例: 未コミットの削除を取り消す)に、索引も戻すため。
 #   - 通常の更新は、last-head と、いまの作業ツリーの差分(コミット済み、未コミット、新規ファイル)と、last-dirty のパスを反映する。
@@ -33,7 +33,7 @@ root=$(sed -n 's/.*"root"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$cfg" | h
 root=${root%/}
 [ -d "$root/03.wiki" ] || { echo "$root/03.wiki が見つかりません" >&2; exit 2; }
 
-idxdir="$root/.okf-lens-index"
+idxdir="$top/.okf-lens-index"
 db="$idxdir/index.db"
 marker="$idxdir/last-head"
 dirtyfile="$idxdir/last-dirty"
@@ -50,9 +50,9 @@ record_state() {
 }
 
 do_rebuild() {
-  # --exclude は付けない。除外は、親フォルダの .okf-lensignore に任せる(設計書 B6)。
+  # --exclude は付けない。除外は、プロジェクト直下の .okf-lensignore に任せる(設計書 B6)。
   # search は、構築時と同じ --exclude のときだけ索引を使うため、指定をそろえる。
-  lens index build --dir "$root" || return $?
+  lens index build --dir "$top" || return $?
   record_state
 }
 
@@ -91,5 +91,5 @@ if [ ! -s "$list" ]; then
   exit 0
 fi
 
-lens index update --dir "$root" --stdin < "$list" || { echo "索引の更新に失敗しました。$0 --rebuild で作り直せます" >&2; exit 4; }
+lens index update --dir "$top" --stdin < "$list" || { echo "索引の更新に失敗しました。$0 --rebuild で作り直せます" >&2; exit 4; }
 record_state

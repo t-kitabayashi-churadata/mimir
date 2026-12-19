@@ -18,7 +18,7 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 3. **切り出す(split)**: 1メモに1主張だけを書きます。主張ごとに type(事実・決定・論点)を決めます。決定と論点は、資料の言い回し(「決定した」「継続検討」など)から判断します。迷うときは「事実」にして、報告に書きます。
 4. **根拠を書く**: そのメモが前提にしている既存メモがあれば、「根拠」見出しの下に、リンクで書きます。
 5. **近い既存メモと比べる**(矛盾の検出):
-   - `okf.sh lens search <キーワード> --dir <root>` と、`--type`、`--tag` で、近い既存メモを最大10件に絞ります。
+   - `${CLAUDE_PLUGIN_ROOT}/scripts/wiki-search.sh <root> <キーワード>` と、`--type`、`--tag` で、近い既存メモを最大10件に絞ります。
    - 新メモと、候補を比べ、内容が食い違うものを探します。食い違いがあれば、新メモの状態を「矛盾あり」にし、`05.lint/` にレポートを出します(書式と名前は `lint-report.md`)。
 6. **raw の移動先を決める**: 資料の移動先を、`<root>/02.raw/<取り込み月 YYYY-MM>/<ID>_<元のファイル名>` に決めます。`<ID>` は、`${CLAUDE_PLUGIN_ROOT}/scripts/new-id.sh` の出力です(資料1件に1つ。そこから作るメモの ID とは別です)。この時点では、移しません。`sources` に書くパスを先に確定するためです。
 7. **タグを付ける**(メモごと): メモの内容から、タグを選びます。先に、タグ辞書を引きます。
@@ -28,7 +28,7 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep
    4. 選ぶのは、固有名詞と、メモの意味から推論できるものです。1つのメモに、複数付けられます。上限はありません。タグ名の英字は小文字、階層はスラッシュ区切りです(`tags.md`)。
    5. 選んだタグを、メモの `tags: [a, b]` に書きます(次の手順)。
 8. **書く**: frontmatter(ファイル先頭の YAML)は、`okf-stamp` で付けます。手で書きません。
-   1. **本文を書く**: メモごとに `${CLAUDE_PLUGIN_ROOT}/scripts/new-id.sh --path` を実行し、出力された置き場所(例: `03.wiki/a3/f/20261216T183015-a3f9c2e1.md`。親フォルダからの相対)に、**本文だけ**(frontmatter なし)を書きます。先頭の1行が概要です。続けて、「内容」「根拠」「出典」「状態」の見出しを書きます(書式は `note-format.md`)。「状態」欄の1行目は `- <今日の日付> <状態>(取り込み)` です。
+   1. **本文を書く**: メモごとに `${CLAUDE_PLUGIN_ROOT}/scripts/new-id.sh --path` を実行し、出力された置き場所(例: `03.wiki/a3/f/20261216T183015-a3f9c2e1.md`。親フォルダからの相対)に、**本文だけ**(frontmatter なし)を書きます。先頭の1行が概要です。続けて、「内容」「根拠」「出典」「状態」の見出しを書きます(書式は `note-format.md`)。本文のリンクと `resource` は、プロジェクト直下からの絶対形(`/<root>/03.wiki/…`、`/<root>/02.raw/…`)で書きます(親フォルダからの `/03.wiki/…` にしません。設計書 B28)。「状態」欄の1行目は `- <今日の日付> <状態>(取り込み)` です。
    2. **frontmatter を付ける**: その資料から切り出した全メモの本文を書いたあと、1回の `okf-stamp` で、全メモに frontmatter を付けます。マニフェスト(JSON)を、標準入力で渡します。`path` は、プロジェクト直下からの相対パス(`<root>/03.wiki/…`)です。
       ```sh
       ${CLAUDE_PLUGIN_ROOT}/scripts/okf.sh stamp apply --manifest - --mode overwrite --write --format json <<'JSON'
@@ -36,7 +36,7 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep
         {"path":"wiki/03.wiki/a3/f/20261216T183015-a3f9c2e1.md",
          "frontmatter":{"type":"決定","title":"価格改定は新規顧客のみ","x-mimir-state":"未確認","x-mimir-as-of":"2026-12-01",
                         "tags":["価格","顧客/新規"],
-                        "sources":[{"resource":"/02.raw/2026-12/20261201T100000-5e7a91b3_議事録_2026-12-01.md","x-mimir-locator":"42-48行"}]}}
+                        "sources":[{"resource":"/wiki/02.raw/2026-12/20261201T100000-5e7a91b3_議事録_2026-12-01.md","x-mimir-locator":"42-48行"}]}}
       ]}
       JSON
       ```

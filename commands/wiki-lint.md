@@ -16,11 +16,11 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 
 1. 判断(選択肢の番号と理由)を読みます。内容が選択肢と合わない、または読み取れないときは、そのブロックを反映せず、報告に書きます。`orphans.md` は、1ファイルに複数のメモがあります。番号「2」は、対象の全件に、1行ずつの書き方(`<孤立しているメモのパス> → <根拠として使うメモのパス>`)は、その行のメモだけに、当てはまります。
 2. 判断に従って、メモを更新します。
-   - 「採る」ほうのメモ: 状態を「確定」にします。ただし、出典の `resource` が実在し(`git ls-files --cached --others --exclude-standard -- <root>/<resource のパス>` が1行以上を出力する。部分 clone でも、ファイルを取得せずに確認できる)、他に未解決の矛盾が無いときだけです。満たさなければ「未確認」のままにし、理由を報告します。
+   - 「採る」ほうのメモ: 状態を「確定」にします。ただし、出典の `resource` が実在し(`git ls-files --cached --others --exclude-standard -- <resource のパス(先頭の / を除く)>` が1行以上を出力する。部分 clone でも、ファイルを取得せずに確認できる)、他に未解決の矛盾が無いときだけです。満たさなければ「未確認」のままにし、理由を報告します。
    - 「採らない」ほうのメモ: frontmatter に `status: deprecated` と `superseded_by: <採るメモのパス>` を付けます。
    - 「空白」への情報の提供: メモに情報を書き(日付なら `x-mimir-as-of`)、状態を「未確認」にします。
    - **frontmatter のキー(`x-mimir-state`、`status`、`superseded_by`、`x-mimir-as-of`)は、`okf-stamp` で書きます**。手で書きません。メモのパスごとに、書くキーを入れたマニフェスト(JSON)を作り、標準入力で渡します: `${CLAUDE_PLUGIN_ROOT}/scripts/okf.sh stamp apply --manifest - --mode overwrite --write --format json`(`/wiki-ingest` の手順8の形。`path` は、プロジェクト直下からの相対パス)。`summary` の `skip` が 0 であることを確かめます。本文(「状態」欄の追記を含む)は、これまでどおり、メモのファイルを直接編集して書きます。
-3. **決定を覆したときの洗い出し**: 廃止したメモ(覆された決定)ごとに、`${CLAUDE_PLUGIN_ROOT}/scripts/dependents.sh <root> <メモのパス>` を実行します。出力された、根拠の連鎖で届くメモ(論点を含む)を、すべて「要再確認」にします。
+3. **決定を覆したときの洗い出し**: 廃止したメモ(覆された決定)ごとに、`${CLAUDE_PLUGIN_ROOT}/scripts/dependents.sh . <メモのパス(プロジェクト直下からの相対。例: wiki/03.wiki/a3/f/….md)>` を実行します。出力された、根拠の連鎖で届くメモ(論点を含む)を、すべて「要再確認」にします。
 4. 変更した各メモの「状態」欄に、1行を追記します(書式は `states.md`)。**「影響」(要再確認にしたメモ、廃止したメモ)を必ず書きます**。過去の行は書き換えません。
 5. 反映したレポートのファイルを、削除します。
 6. 報告します。反映した件数、要再確認にしたメモと連鎖の経路、反映できなかったブロックと理由。
@@ -53,15 +53,15 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 
 対象のメモについて、次を検査します。
 
-1. **矛盾**: 同じ話題のメモ同士を比べます。`okf.sh lens search --type 決定 --dir <root> --format json` などで、メモを話題ごとにまとめ、内容が食い違う組を探します。差分検査では、対象のメモと、その近傍を比べます。
+1. **矛盾**: 同じ話題のメモ同士を比べます。`${CLAUDE_PLUGIN_ROOT}/scripts/wiki-search.sh <root> --type 決定` などで、メモを話題ごとにまとめ、内容が食い違う組を探します。差分検査では、対象のメモと、その近傍を比べます。
 2. **覆された記述**: 同じ話題で、新しい `x-mimir-as-of` の決定が、古い決定を覆しているものを探します。
 3. **壊れたリンクと空白**:
-   - 全体検査: `${CLAUDE_PLUGIN_ROOT}/scripts/broken-links.sh <root>` を実行します。出力された組を、種別「壊れたリンク」としてレポートします。
-   - 差分検査: `broken-links.sh` は全体を走査して遅いため、実行しません。変わったメモのリンク先(本文の Markdown リンクと `resource`)が実在するかを、`git ls-files --cached --others --exclude-standard -- <root>/<リンク先のパス>` で確認します(1行以上の出力があれば実在)。
+   - 全体検査: `${CLAUDE_PLUGIN_ROOT}/scripts/broken-links.sh <root> .` を実行します。出力された組を、種別「壊れたリンク」としてレポートします。
+   - 差分検査: `broken-links.sh` は全体を走査して遅いため、実行しません。変わったメモのリンク先(本文の Markdown リンクと `resource`)が実在するかを、`git ls-files --cached --others --exclude-standard -- <リンク先のパス(先頭の / を除く)>` で確認します(1行以上の出力があれば実在)。
    - どちらも、状態が「空白あり」の対象のメモを、種別「空白」としてレポートします。
-4. **孤立**: 対象のメモで、被リンクが無いものを探します(各メモについて `okf.sh lens search --links-to <メモ> --dir <root>` が0件)。見つけた孤立は、1件ずつのレポートにせず、`<root>/05.lint/orphans.md` の1ファイルにまとめます。**ファイル名は固定で `orphans.md` です。`lint-id.sh` は使いません**(書式は `lint-report.md` の「孤立のレポート」)。既に `orphans.md` があり、「判断:」に書き込みがあるときは、書き直さず、先に反映します(A: 反映)。
+4. **孤立**: 対象のメモで、被リンクが無いものを探します(各メモについて `${CLAUDE_PLUGIN_ROOT}/scripts/wiki-search.sh <root> --links-to <メモ(プロジェクト直下からの相対)>` が0件。wiki の外のメモからのリンクは数えません)。見つけた孤立は、1件ずつのレポートにせず、`<root>/05.lint/orphans.md` の1ファイルにまとめます。**ファイル名は固定で `orphans.md` です。`lint-id.sh` は使いません**(書式は `lint-report.md` の「孤立のレポート」)。既に `orphans.md` があり、「判断:」に書き込みがあるときは、書き直さず、先に反映します(A: 反映)。
 5. **頻出概念・欠落**: 全体検査のときだけ行います。本文で何度も言及されるが、独立したメモが無い語と、他のメモが前提にしているのに wiki に無い話題を探します。
-6. **出典の位置の確認**: 対象のメモのうち、状態が「未確認」のものの `sources[].resource` が実在するかを、`git ls-files --cached --others --exclude-standard -- <root>/<resource のパス>` で確認します。実在しないものは、種別「壊れたリンク」としてレポートします。
+6. **出典の位置の確認**: 対象のメモのうち、状態が「未確認」のものの `sources[].resource` が実在するかを、`git ls-files --cached --others --exclude-standard -- <resource のパス(先頭の / を除く)>` で確認します。実在しないものは、種別「壊れたリンク」としてレポートします。
 
 ### 記録と報告
 

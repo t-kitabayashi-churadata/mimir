@@ -29,20 +29,20 @@ echo x > "$W/02.raw/2026-12/m.md"
 mk() { # path state extra-body
   printf -- '---\ntype: 決定\ntitle: %s\nx-mimir-state: 未確認\n---\n本文\n\n## 根拠\n%s\n' "$1" "$2" > "$W/03.wiki/$1.md"; }
 mk a ""
-mk b "- [a](/03.wiki/a.md)"
-mk c "- [b](/03.wiki/b.md)
-- [none](/03.wiki/zzz.md)"
-mk d "- [c](/03.wiki/c.md)
-- [a](/03.wiki/a.md)"
+mk b "- [a](/wiki/03.wiki/a.md)"
+mk c "- [b](/wiki/03.wiki/b.md)
+- [none](/wiki/03.wiki/zzz.md)"
+mk d "- [c](/wiki/03.wiki/c.md)
+- [a](/wiki/03.wiki/a.md)"
 
 # 依存の洗い出し: a ← b ← c ← d、a ← d(深さ1と3)
-out=$("$repo/scripts/dependents.sh" "$W" 03.wiki/a.md)
-echo "$out" | grep -q '^1	03.wiki/b.md' && echo "$out" | grep -q '^2	03.wiki/c.md' && echo "$out" | grep -q '03.wiki/d.md' \
+out=$("$repo/scripts/dependents.sh" "$T" wiki/03.wiki/a.md)
+echo "$out" | grep -q '^1	wiki/03.wiki/b.md' && echo "$out" | grep -q '^2	wiki/03.wiki/c.md' && echo "$out" | grep -q 'wiki/03.wiki/d.md' \
   && [ "$(echo "$out" | wc -l | tr -d ' ')" = 3 ] && ok "dependents: 連鎖と重複なし" || { ng "dependents"; echo "$out"; }
 
 # 壊れたリンク
-out=$("$repo/scripts/broken-links.sh" "$W")
-[ "$out" = "03.wiki/c.md	/03.wiki/zzz.md" ] && ok "broken-links" || { ng "broken-links"; echo "$out"; }
+out=$("$repo/scripts/broken-links.sh" "$W" "$T")
+[ "$out" = "wiki/03.wiki/c.md	/wiki/03.wiki/zzz.md" ] && ok "broken-links" || { ng "broken-links"; echo "$out"; }
 
 # ID 生成(R4、R5): 形式、時刻の基準(wiki のルール)、2階層のパス、重複しないこと
 export MIMIR_TIMEZONE=JST
@@ -85,11 +85,11 @@ if "$lens_bin" index help >/dev/null 2>&1; then
   X=$(mktemp -d); IW=$X/wiki
   ( cd "$X" && git init -q . && git config user.email t@example.com && git config user.name t
     printf '{"root":"wiki"}' > .mimir.json; mkdir -p "$IW/03.wiki/a3/f" "$IW/05.lint"
-    printf '05.lint/\n02.raw/\n.okf-lens-index/\n' > "$IW/.okf-lensignore"; printf 'wiki/.okf-lens-index/\n' > .gitignore
+    printf 'wiki/05.lint/\nwiki/02.raw/\n.okf-lens-index/\n' > .okf-lensignore; printf '.okf-lens-index/\n' > .gitignore
     printf -- '---\ntype: 決定\ntitle: 価格改定\n---\n本文\n' > "$IW/03.wiki/a3/f/20261216T100000-a3f00001.md"
     printf -- '---\ntype: 事実\ntitle: レポート\n---\n' > "$IW/05.lint/r.md"
     git add -A && git commit -qm init )
-  icnt() { ( cd "$X" && MIMIR_OKF_BIN_DIR=$TD "$repo/scripts/okf.sh" lens search "$1" --dir wiki --format json 2>/dev/null | grep -c '"path"' ); }
+  icnt() { ( cd "$X" && MIMIR_OKF_BIN_DIR=$TD "$repo/scripts/okf.sh" lens search "$1" --dir . --format json 2>/dev/null | grep -c '"path"' ); }
   iupd() { ( cd "$X" && MIMIR_OKF_BIN_DIR=$TD "$repo/scripts/index-update.sh" "$@" >/dev/null 2>&1; echo $? ); }
   [ "$(iupd)" = 3 ] && ok "index-update: 未構築なら 3 で止まる" || ng "index-update 未構築"
   [ "$(iupd --rebuild)" = 0 ] && [ "$(icnt 価格)" = 1 ] && [ "$(icnt レポート)" = 0 ] && ok "index-update: 構築。05.lint は除外" || ng "index-update 構築"
@@ -110,10 +110,41 @@ else
   echo "skip index-update(index サブコマンドを持つ okf-lens が無い。MIMIR_TEST_OKF_LENS で指定できる)"
 fi
 
+# wiki-search: wiki の外の OKF 文書(type つき)を結果から除く
+if [ -n "${MIMIR_OKF_BIN_DIR:-}" ] && "$MIMIR_OKF_BIN_DIR/okf-lens" index -h >/dev/null 2>&1 || true; then
+  WS=$(mktemp -d); mkdir -p "$WS/wiki/03.wiki" "$WS/docs"
+  printf -- '---\ntype: 決定\ntitle: 価格の内\n---\n価格\n' > "$WS/wiki/03.wiki/a.md"
+  printf -- '---\ntype: 設計\ntitle: 価格の外\n---\n価格\n' > "$WS/docs/d.md"
+  out=$( cd "$WS" && "$repo/scripts/wiki-search.sh" wiki 価格 2>/dev/null )
+  [ "$(echo "$out" | grep -c '"path"')" = 1 ] && echo "$out" | grep -q '"path": "wiki/03.wiki/a.md"' \
+    && ok "wiki-search: wiki の外の文書を除く" || { ng "wiki-search"; echo "$out"; }
+  out=$( cd "$WS" && "$repo/scripts/wiki-search.sh" wiki zzz 2>/dev/null )
+  [ "$(echo "$out" | tr -d ' \n')" = "[]" ] && ok "wiki-search: 0件は空の配列" || { ng "wiki-search 0件"; echo "$out"; }
+  rm -rf "$WS"
+fi
+
+# migrate-paths: 既存の wiki を、プロジェクト直下からのパスへ移す(2回目は何も変えない)
+MG=$(mktemp -d); mkdir -p "$MG/wiki/03.wiki/a" "$MG/wiki/02.raw/2026-12" "$MG/wiki/05.lint"
+printf -- '---\nsources:\n  - resource: /02.raw/2026-12/m.md\n---\n- [x](/03.wiki/a/x.md)\n' > "$MG/wiki/03.wiki/a/y.md"
+printf -- '影響: /03.wiki/a/x.md → /03.wiki/a/y.md\n' > "$MG/wiki/05.lint/r.md"
+printf '/03.wiki/ は触らない\n' > "$MG/wiki/02.raw/2026-12/m.md"
+printf '05.lint/\n02.raw/\n.okf-lens-index/\n' > "$MG/wiki/.okf-lensignore"
+( cd "$MG" && "$repo/scripts/migrate-paths.sh" wiki >/dev/null )
+grep -q '^- \[x\](/03.wiki' "$MG/wiki/03.wiki/a/y.md" && ok "migrate-paths: dry-run は書かない" || ng "migrate dry-run が書いた"
+( cd "$MG" && "$repo/scripts/migrate-paths.sh" wiki --write >/dev/null )
+grep -q 'resource: /wiki/02.raw/2026-12/m.md' "$MG/wiki/03.wiki/a/y.md" && grep -q '](/wiki/03.wiki/a/x.md)' "$MG/wiki/03.wiki/a/y.md" \
+  && grep -q '/wiki/03.wiki/a/x.md → /wiki/03.wiki/a/y.md' "$MG/wiki/05.lint/r.md" && ok "migrate-paths: リンク、resource、影響の欄を直す" || ng "migrate-paths 書き換え"
+grep -q '^/03.wiki/ は触らない' "$MG/wiki/02.raw/2026-12/m.md" && ok "migrate-paths: 02.raw は触らない" || ng "migrate-paths 02.raw"
+[ ! -e "$MG/wiki/.okf-lensignore" ] && grep -qx 'wiki/05.lint/' "$MG/.okf-lensignore" && grep -qx 'wiki/02.raw/' "$MG/.okf-lensignore" && grep -qx '.okf-lens-index/' "$MG/.gitignore" \
+  && ok "migrate-paths: .okf-lensignore を直下へ移す" || ng "migrate-paths ignore"
+cp -R "$MG" "$MG.bak"; ( cd "$MG" && "$repo/scripts/migrate-paths.sh" wiki --write >/dev/null )
+diff -r "$MG" "$MG.bak" >/dev/null && ok "migrate-paths: 2回目は何も変えない" || ng "migrate-paths 冪等"
+rm -rf "$MG" "$MG.bak"
+
 # 壊れたリンク: 複数のメモで、リンク先の重複と並び順を確認
-mkdir -p "$W/03.wiki/x"; printf -- '- [n](/03.wiki/none1.md)\n- [m](/03.wiki/none1.md)\n' > "$W/03.wiki/x/p.md"; printf -- '- [n](/03.wiki/none1.md)\n' > "$W/03.wiki/x/q.md"
-out=$("$repo/scripts/broken-links.sh" "$W" | sort)
-[ "$(echo "$out" | wc -l | tr -d ' ')" = 3 ] && echo "$out" | grep -q "^03.wiki/x/p.md	/03.wiki/none1.md$" && echo "$out" | grep -q "^03.wiki/x/q.md	/03.wiki/none1.md$" && ok "broken-links: 複数メモで同じリンク先(同じ組は1行)" || { ng "broken-links 複数"; echo "$out"; }
+mkdir -p "$W/03.wiki/x"; printf -- '- [n](/wiki/03.wiki/none1.md)\n- [m](/wiki/03.wiki/none1.md)\n' > "$W/03.wiki/x/p.md"; printf -- '- [n](/wiki/03.wiki/none1.md)\n' > "$W/03.wiki/x/q.md"
+out=$("$repo/scripts/broken-links.sh" "$W" "$T" | sort)
+[ "$(echo "$out" | wc -l | tr -d ' ')" = 3 ] && echo "$out" | grep -q "^wiki/03.wiki/x/p.md	/wiki/03.wiki/none1.md$" && echo "$out" | grep -q "^wiki/03.wiki/x/q.md	/wiki/03.wiki/none1.md$" && ok "broken-links: 複数メモで同じリンク先(同じ組は1行)" || { ng "broken-links 複数"; echo "$out"; }
 rm -rf "$W/03.wiki/x"
 
 # タグ(docs/tagging.md): 辞書の検索、集計、検査

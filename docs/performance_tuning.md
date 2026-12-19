@@ -63,7 +63,7 @@
 
 ### 4.1 検索の速度(インデックス)
 
-内容: 各人のマシンの親フォルダ直下(`.okf-lens-index/index.db`)に、SQLite の索引を置きます。`.gitignore` に入れます。
+内容: 各人のマシンのプロジェクト直下(`.okf-lens-index/index.db`)に、SQLite の索引を置きます。`.gitignore` に入れます。
 
 | テーブル | 内容 | 使う処理 |
 |---|---|---|
